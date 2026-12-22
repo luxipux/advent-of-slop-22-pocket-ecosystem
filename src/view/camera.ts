@@ -132,7 +132,7 @@ export class Rig {
       this.settle();
       return;
     }
-    this.now = { az: -1.0, el: 0.085, dist: 200 };
+    this.now = { az: -1.0, el: 0.42, dist: 250 };
     this.target.set(0, 12, 0);
     this.flight = 0;
     this.flightFrom = { ...this.now };
@@ -171,7 +171,7 @@ export class Rig {
       ? { ...this.macro, el: this.macro.el + Math.max(0, 1.2 - this.macro.el) * this.rise }
       : { az: this.want.az, el: this.want.el - (this.lid ? 0.36 : 0), dist: this.home * this.zoom * (this.lid ? 1.6 : 1) };
     if (this.flight < 1) {
-      this.flight = Math.min(1, this.flight + dt / 6.5);
+      this.flight = Math.min(1, this.flight + dt / 5);
       const f = this.flight;
       const e = f * f * f * (f * (f * 6 - 15) + 10);
       const a = this.flightFrom;
