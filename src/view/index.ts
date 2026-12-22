@@ -187,8 +187,8 @@ export class World3D implements View {
     for (const k of ['position', 'aBorn', 'aTint']) g.getAttribute(k)!.needsUpdate = true;
   }
 
-  open(): void {
-    this.rig.open();
+  open(quiet = false): void {
+    this.rig.open(quiet);
   }
 
   inset(left: number, bottom: number): void {
@@ -466,6 +466,7 @@ export class World3D implements View {
   dispose(): void {
     this.lens.dispose();
     this.gl.dispose();
+    this.gl.forceContextLoss(); // hands the graphics memory back at once, which a small phone needs
   }
 }
 

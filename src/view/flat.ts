@@ -16,10 +16,13 @@ export class FlatView implements View {
   private readonly map = document.createElement('canvas');
   private left = 0;
   private bottom = 0;
+  private top = 0;
   private sim: Sim | null = null;
   private crackAt: { x: number; z: number } | null = null;
   private at: { x: number; y: number } | null = null;
   private clock = 0;
+  private painted: Sim | null = null;
+  private paint = '';
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.c = canvas.getContext('2d')!;
@@ -39,8 +42,11 @@ export class FlatView implements View {
     });
   }
 
-  private box(w = this.canvas.clientWidth - this.left, h = this.canvas.clientHeight - this.bottom): { x: number; y: number; s: number } {
-    return { x: this.left + w / 2, y: h / 2, s: Math.min(w, h) / 2 / 64 };
+  private box(): { x: number; y: number; s: number } {
+    const top = this.top;
+    const w = this.canvas.clientWidth - this.left;
+    const h = this.canvas.clientHeight - this.bottom - top;
+    return { x: this.left + w / 2, y: top + h / 2, s: Math.max(0.5, Math.min(w, h) / 2 / 64) };
   }
 
   portraits(): string[] {
@@ -71,9 +77,10 @@ export class FlatView implements View {
     this.canvas.height = this.canvas.clientHeight * r;
   }
 
-  inset(left: number, bottom: number): void {
+  inset(left: number, bottom: number, top = 0): void {
     this.left = left;
     this.bottom = bottom;
+    this.top = top;
   }
 
   frame(sim: Sim, _dt: number, _steps: number, share: number, clock?: number): void {
@@ -93,11 +100,12 @@ export class FlatView implements View {
     }
   }
 
-  private draw(c: CanvasRenderingContext2D, w: number, h: number, b: { x: number; y: number; s: number }): void {
-    const sim = this.sim;
-    if (sim === null) return;
-    c.fillStyle = '#2b1810';
-    c.fillRect(0, 0, w, h);
+  /** The ground changes slowly, so it is repainted a few times a second at most. That is what keeps old phones cool. */
+  private ground(sim: Sim): void {
+    const paint = `${Math.floor(sim.t / 6)} ${sim.water.toFixed(1)} ${Math.round(sim.air)}`;
+    if (sim === this.painted && paint === this.paint) return;
+    this.painted = sim;
+    this.paint = paint;
     const m = this.map.getContext('2d')!;
     const img = m.createImageData(MAP, MAP);
     for (let j = 0; j < MAP; j++) {
@@ -113,6 +121,14 @@ export class FlatView implements View {
       }
     }
     m.putImageData(img, 0, 0);
+  }
+
+  private draw(c: CanvasRenderingContext2D, w: number, h: number, b: { x: number; y: number; s: number }): void {
+    const sim = this.sim;
+    if (sim === null) return;
+    c.fillStyle = '#2b1810';
+    c.fillRect(0, 0, w, h);
+    this.ground(sim);
     const R = RADIUS * b.s;
     c.save();
     c.fillStyle = '#c79a4b';

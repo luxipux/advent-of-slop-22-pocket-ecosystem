@@ -12,10 +12,11 @@ export interface View {
   onPick: (id: number | null) => void;
   portraits(): string[];
   load(sim: Sim): void;
-  open(): void;
+  /** The opening shot. `quiet` skips it, for a picture swapped in half way through. */
+  open(quiet?: boolean): void;
   resize(): void;
   /** Space covered by panels, in CSS pixels. */
-  inset(left: number, bottom: number): void;
+  inset(left: number, bottom: number, top?: number): void;
   /** `clock` overrides what the hands show, in steps. */
   frame(sim: Sim, dt: number, steps: number, share: number, clock?: number): void;
   follow(id: number | null): void;

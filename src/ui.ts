@@ -16,6 +16,7 @@ export interface Calls {
   drop(): void;
   sound(): void;
   lid(): void;
+  view(): void;
   look(sp: number): void;
   unfollow(): void;
   again(sameIsland: boolean): void;
@@ -61,6 +62,7 @@ export class UI {
         </div>
         <button id="sound" aria-pressed="true" aria-label="Sound"><span class="wide">Sound on</span><span class="slim">♪</span></button>
         <button id="lid" aria-pressed="false" aria-label="Read the lid"><span class="wide">Read the lid</span><span class="slim">Lid</span></button>
+        <button id="mode"><span class="wide"></span><span class="slim"></span></button>
         <button id="sheet" aria-expanded="false" aria-controls="panel">Rules</button>
       </div>
       <div id="feed" role="log" aria-live="polite"></div>
@@ -85,6 +87,7 @@ export class UI {
     else if (b.id === 'sheet') this.sheet(this.root.dataset.sheet !== 'open');
     else if (b.id === 'sound') this.on.sound();
     else if (b.id === 'lid') this.on.lid();
+    else if (b.id === 'mode') this.on.view();
     else if (b.id === 'wind') this.on.wind();
     else if (b.id === 'drop') this.on.drop();
     else if (b.id === 'again') this.on.again(true);
@@ -123,10 +126,23 @@ export class UI {
 
   passports(pics: string[]): void {
     this.pics = pics;
+    this.root.querySelectorAll<HTMLImageElement>('img[data-sp]').forEach((i) => (i.src = pics[Number(i.dataset.sp)] ?? ''));
+  }
+
+  /** The button offers the other picture: the map from the watch, the watch from the map. */
+  viewButton(now: '3d' | 'flat', state?: 'loading' | 'broken'): void {
+    const b = $<HTMLButtonElement>('#mode');
+    const [long, short] = state === 'loading' ? ['Loading 3D', 'Loading'] : state === 'broken' ? ['No 3D here', 'No 3D'] : now === '3d' ? ['Flat map', 'Flat'] : ['3D watch', '3D'];
+    $('.wide', b).textContent = long!;
+    $('.slim', b).textContent = short!;
+    b.disabled = state !== undefined;
+    const hint = state !== undefined ? long! : now === '3d' ? 'Switch to the flat map, lighter on slow phones' : 'Switch to the 3D watch';
+    b.setAttribute('aria-label', hint);
+    b.title = hint;
   }
 
   private pic(sp: number): string {
-    return `<img src="${this.pics[sp] ?? ''}" alt="" draggable="false">`;
+    return `<img data-sp="${sp}" src="${this.pics[sp] ?? ''}" alt="" draggable="false">`;
   }
 
   private rules(r: Rules, locked: boolean): string {
@@ -144,7 +160,7 @@ export class UI {
     this.root.dataset.mode = mode;
     this.panel.innerHTML = html;
     this.panel.scrollTop = 0;
-    $('#top').hidden = mode !== 'run';
+    $('#top').hidden = false; // outside a run the stylesheet leaves only the view button
     $('#roll').hidden = mode !== 'run' && mode !== 'winding';
     this.sheet(mode !== 'run');
   }
@@ -304,12 +320,14 @@ export class UI {
   }
 
   /** What the panels leave of the window. */
-  room(): { left: number; bottom: number } {
+  room(): { left: number; bottom: number; top: number } {
     const p = this.panel.getBoundingClientRect();
     const roll = $('#roll').hidden ? 0 : $('#roll').offsetHeight;
-    if (innerWidth >= 820 || (innerHeight <= 500 && innerWidth >= 560)) return { left: p.width === 0 ? 0 : p.right, bottom: roll };
+    // The buttons lie across the top, where the flat map must not go.
+    const top = $('#top').getBoundingClientRect().bottom;
+    if (innerWidth >= 820 || (innerHeight <= 500 && innerWidth >= 560)) return { left: p.width === 0 ? 0 : p.right, bottom: roll, top };
     const open = this.root.dataset.sheet === 'open';
-    return { left: 0, bottom: open ? innerHeight - Math.min(p.top, innerHeight) : roll };
+    return { left: 0, bottom: open ? innerHeight - Math.min(p.top, innerHeight) : roll, top };
   }
 
   get state(): Mode {

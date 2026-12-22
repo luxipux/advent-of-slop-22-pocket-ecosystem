@@ -35,6 +35,12 @@ let twin: Sim | null = null;
 let who: { name: string; sp: number } | null = null;
 let view: View;
 let pics: string[] = [];
+let photos: string[] | null = null; // portraits taken by the 3D watch, kept for the map too
+let switching = false;
+
+const CHOICE = 'tick-tock-view';
+const WATCH_LABEL = 'An open pocket watch with a living island where the dial should be. Arrow keys turn it, plus and minus zoom.';
+const MAP_LABEL = 'A map of the island inside the watch.';
 
 /** The same island, but one animal stands half a step to the left. That is enough to not give the ending away. */
 function preview(): Sim {
@@ -63,6 +69,7 @@ const ui = new UI(document.querySelector<HTMLElement>('#app')!, {
   drop: letGo,
   sound: () => ui.toggle('sound', sound.toggle()),
   lid: () => showLid(!lid),
+  view: () => void switchView(),
   look(sp) {
     const all = sim.animals.filter((a) => a.sp === sp);
     const next = all.find((a) => a.id > (view.followed ?? 0)) ?? all[0];
@@ -180,7 +187,7 @@ function listen(): void {
     if (e.kind === 'extinct') {
       ui.extinct(extinctNote(e));
       sound.bell();
-      view.engrave(sim.fates.filter((f) => f.extinctAt !== null).sort((a, b) => a.extinctAt! - b.extinctAt!).map(grave));
+      view.engrave(graves());
     } else if (e.kind === 'last') {
       ui.say({ ...lastNote(e), look: true });
       sound.last();
@@ -191,6 +198,9 @@ function listen(): void {
     }
   }
 }
+
+const graves = (): ReturnType<typeof grave>[] =>
+  sim.fates.filter((f) => f.extinctAt !== null).sort((a, b) => a.extinctAt! - b.extinctAt!).map(grave);
 
 function step(): void {
   if (replay) {
@@ -303,7 +313,7 @@ async function save(): Promise<void> {
 
 function layout(): void {
   const r = ui.room();
-  view.inset(r.left, r.bottom);
+  view.inset(r.left, r.bottom, r.top);
 }
 
 function connect(v: View): void {
@@ -319,36 +329,110 @@ function connect(v: View): void {
   };
   view.resize();
   document.documentElement.dataset.view = v.kind;
+  ui.viewButton(v.kind);
 }
 
-/** The flat map takes over when there is no WebGL, or when it goes away. */
-function flatten(): void {
-  const c = document.createElement('canvas');
-  c.id = 'scene';
-  c.tabIndex = 0;
-  c.setAttribute('role', 'img');
-  c.setAttribute('aria-label', 'A map of the island inside the watch.');
-  document.querySelector('#scene')!.replaceWith(c);
-  connect(new FlatView(c));
+/** A canvas can only ever be one kind of picture, so every swap starts with a new one. */
+function freshCanvas(label: string): HTMLCanvasElement {
+  const old = document.querySelector<HTMLCanvasElement>('#scene')!;
+  const c = old.cloneNode(false) as HTMLCanvasElement;
+  c.removeAttribute('style');
+  c.setAttribute('aria-label', label);
+  old.replaceWith(c);
+  return c;
+}
+
+const flatten = (): void => connect(new FlatView(freshCanvas(MAP_LABEL)));
+
+/** False when this machine cannot draw the watch. The 3D code is only downloaded when somebody wants it. */
+async function raise(): Promise<boolean> {
+  try {
+    const { World3D } = await import('./view/index.ts');
+    const canvas = freshCanvas(WATCH_LABEL);
+    const world = new World3D(canvas, reduced);
+    canvas.addEventListener('webglcontextlost', () => {
+      if (view !== world) return; // we let go of it ourselves
+      follow(null);
+      flatten();
+      settle();
+      ui.say({ line: 'Your graphics card let go of the watch. Here is a map instead.' });
+    });
+    photos ??= world.portraits();
+    connect(world);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Shows a newly connected picture everything that has happened so far. */
+function settle(): void {
+  pics = photos ?? view.portraits();
+  ui.passports(pics);
+  view.load(sim);
+  view.haunted = speed < 8;
+  view.engrave(graves());
+  const fall = sim.events.find((e) => e.kind === 'drop');
+  if (fall?.kind === 'drop') view.crack(fall.x, fall.z);
+  view.lid(lid);
+  layout();
+  view.open(true);
+  // A watch that was in the air during the swap lands now.
+  if (falling && !sim.dropped && !replay && ui.state === 'run') {
+    meddle({ t: sim.t, kind: 'drop' });
+    listen();
+  }
+}
+
+async function switchView(): Promise<void> {
+  if (switching) return;
+  switching = true;
+  const old = view;
+  let broken = false;
+  follow(null);
+  if (old.kind === '3d') {
+    flatten();
+    old.dispose();
+    remember('flat');
+  } else {
+    ui.viewButton('flat', 'loading');
+    const up = await raise();
+    follow(null);
+    if (up) {
+      remember('3d');
+      const url = new URL(location.href);
+      url.searchParams.delete('flat');
+      history.replaceState(null, '', url);
+    } else {
+      flatten();
+      broken = true;
+    }
+  }
+  settle();
+  if (broken) ui.viewButton('flat', 'broken');
+  switching = false;
+}
+
+function remember(kind: View['kind']): void {
+  try {
+    localStorage.setItem(CHOICE, kind);
+  } catch {
+    // Private windows may refuse. The choice then lasts until the page is closed.
+  }
+}
+
+function wantsMap(): boolean {
+  if (new URLSearchParams(location.search).has('flat')) return true;
+  try {
+    return localStorage.getItem(CHOICE) === 'flat';
+  } catch {
+    return false;
+  }
 }
 
 async function boot(): Promise<void> {
-  try {
-    if (new URLSearchParams(location.search).has('flat')) throw new Error('asked for the map');
-    const { World3D } = await import('./view/index.ts');
-    connect(new World3D(ui.canvas, reduced));
-    ui.canvas.addEventListener('webglcontextlost', () => {
-      const old = view;
-      flatten();
-      if (old.kind === '3d') pics = pics.length ? pics : view.portraits();
-      view.load(sim);
-      layout();
-      ui.say({ line: 'Your graphics card let go of the watch. Here is a map instead.' });
-    });
-  } catch {
-    flatten();
-  }
-  pics = view.portraits();
+  if (wantsMap() || !(await raise())) flatten();
+  pics = photos ?? view.portraits();
   ui.passports(pics);
   ui.setup(setup, replay);
   view.load(sim);

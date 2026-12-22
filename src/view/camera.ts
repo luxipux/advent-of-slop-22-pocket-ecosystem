@@ -126,8 +126,8 @@ export class Rig {
   }
 
   /** The opening shot. */
-  open(): void {
-    if (this.reduced) {
+  open(quiet = false): void {
+    if (this.reduced || quiet) {
       this.flight = 1;
       this.settle();
       return;

@@ -18,6 +18,9 @@ Made for day 22 of [Advent of AI Slop](https://advent-of-slop.quesma.com/day/22/
 4. **Read the report:** who went, when, and of what. It also plays the same island again without your rules, so you know
    exactly which species are your fault.
 
+**Slow phone?** The button in the corner swaps the 3D watch for a flat map of the same island, also in the middle of a
+run, and remembers your choice. The 3D code is not even downloaded while you stay on the map.
+
 Drag to turn the watch, scroll or pinch to zoom, click an animal to follow it. Everybody has a name. Keys: arrows turn,
 plus and minus zoom, space pauses, 1 to 3 set the speed, Escape lets go.
 
@@ -55,6 +58,7 @@ plus and minus zoom, space pauses, 1 to 3 set the speed, Escape lets go.
 ## How it was made
 
 - **Brainstorm, design, simulation, 3D, checks and publishing:** Claude Opus 5.6, high effort.
+- **The switch between 3D and the flat map, added after release:** Claude Sonnet 5.6.
 - **Review of the plan before any code:** Claude Sonnet 5.6, as a subagent. The "same island without you" comparison was
   its idea.
 - **Agent:** Claude Code, running in OpenBot.
@@ -70,5 +74,5 @@ pnpm build    # typecheck and build to dist/
 node tools/balance.ts 40   # who dies under which law, without graphics
 ```
 
-Add `?flat` to the address for the plain map, which is also what you get without WebGL. The simulation is in
+Add `?flat` to the address to start on the map. It is also what you get without WebGL. The simulation is in
 `src/sim.ts` and knows nothing about the picture. The picture is in `src/view/`.
